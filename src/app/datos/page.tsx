@@ -47,7 +47,7 @@ export default async function DatosPage({ searchParams }: DatosPageProps) {
       id: 'licitaciones',
       title: 'Catálogo de Contratos y Licitaciones Municipales',
       description:
-        `Registro íntegro de todos los expedientes de contratación tramitados por el Ayuntamiento de ${SITE_CONFIG.localityName} y entes asociados, extraídos de la Plataforma de Contratación del Sector Público (PLACSP).`,
+        `Registros de expedientes de contratación localizados en la extracción de la Plataforma de Contratación del Sector Público (PLACSP) para el Ayuntamiento de ${SITE_CONFIG.localityName} y los entes incluidos en este conjunto de datos. La serie disponible no garantiza por sí sola la cobertura íntegra de toda la actividad contractual.`,
       registrosAprox: `${formatNumber(stats.totalLicitaciones)} expedientes`,
       periodo: '2018 – 2026',
       icon: FileText,
