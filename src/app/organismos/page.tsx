@@ -31,12 +31,13 @@ export default function OrganismosPage() {
   const directIncome = directAuthorities.reduce((sum, authority) => sum + (authority.ingresos_adjudicados || 0), 0);
 
   const associatedMatch = (SITE_CONFIG.associatedAuthorityNameMatch ?? presentation?.associatedSummaryAuthorityMatch ?? '').toLocaleUpperCase();
-  const associatedSummaryAuthority = associatedAuthorities.find((authority) =>
+  const associatedSummaryAuthorities = associatedAuthorities.filter((authority) =>
     associatedMatch ? authority.name.toLocaleUpperCase().includes(associatedMatch) : true,
   );
-  const associatedContracts = associatedSummaryAuthority?.total_contratos ?? associatedAuthorities.reduce((sum, authority) => sum + (authority.total_contratos || 0), 0);
-  const associatedAwarded = associatedSummaryAuthority?.gasto_adjudicado ?? associatedAuthorities.reduce((sum, authority) => sum + (authority.gasto_adjudicado || 0), 0);
-  const associatedIncome = associatedSummaryAuthority?.ingresos_adjudicados ?? associatedAuthorities.reduce((sum, authority) => sum + (authority.ingresos_adjudicados || 0), 0);
+  const associatedSummary = associatedSummaryAuthorities.length > 0 ? associatedSummaryAuthorities : associatedAuthorities;
+  const associatedContracts = associatedSummary.reduce((sum, authority) => sum + (authority.total_contratos || 0), 0);
+  const associatedAwarded = associatedSummary.reduce((sum, authority) => sum + (authority.gasto_adjudicado || 0), 0);
+  const associatedIncome = associatedSummary.reduce((sum, authority) => sum + (authority.ingresos_adjudicados || 0), 0);
 
   const totalContracts = presentation ? directContracts + associatedContracts : contractingAuthorities.reduce((sum, authority) => sum + (authority.total_contratos || 0), 0);
   const totalAwarded = presentation ? directAwarded + associatedAwarded : contractingAuthorities.reduce((sum, authority) => sum + (authority.gasto_adjudicado || 0), 0);
