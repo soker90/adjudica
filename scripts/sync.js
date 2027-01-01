@@ -1718,7 +1718,7 @@ function ensureZipFilesForYear(year, { download = process.argv.includes('--downl
       try {
         if (fsImpl.existsSync(temporaryTarget)) fsImpl.unlinkSync(temporaryTarget);
         const responseStatus = execFileSyncImpl('curl', [
-          '-fL', '--retry', '3', '--retry-delay', '2', '-sS',
+          '-L', '--retry', '3', '--retry-delay', '2', '-sS',
           f.url,
           '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
           '-o', temporaryTarget,
