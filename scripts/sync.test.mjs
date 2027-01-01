@@ -374,7 +374,7 @@ describe('PLACSP package downloads', () => {
       execFileSyncImpl: (command, args) => {
         if (command === 'curl') {
           fs.writeFileSync(args[args.indexOf('-o') + 1], '<html>maintenance</html>');
-          return '200\\ntext/html';
+          return '200\ntext/html';
         }
         if (command === 'sleep') return '';
         throw Object.assign(new Error('invalid archive'), {
@@ -397,7 +397,7 @@ describe('PLACSP package downloads', () => {
         downloads++;
         const output = args[args.indexOf('-o') + 1];
         fs.writeFileSync(output, downloads === 1 ? '<html>temporary gateway error</html>' : 'valid-package');
-        return downloads === 1 ? '200\\ntext/html' : '200\\napplication/zip';
+        return downloads === 1 ? '200\ntext/html' : '200\napplication/zip';
       }
       if (command === 'unzip') {
         const archive = fs.readFileSync(args[1], 'utf8');
@@ -451,7 +451,7 @@ describe('PLACSP package downloads', () => {
         const output = args[args.indexOf('-o') + 1];
         const isMinorPackage = output.includes(`contratosMenores${year}.zip`);
         fs.writeFileSync(output, isMinorPackage ? '<html>maintenance</html>' : 'valid-package');
-        return isMinorPackage ? '200\\ntext/html' : '200\\napplication/zip';
+        return isMinorPackage ? '200\ntext/html' : '200\napplication/zip';
       }
       if (command === 'unzip') {
         const archive = fs.readFileSync(args[1], 'utf8');
