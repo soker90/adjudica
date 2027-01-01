@@ -374,8 +374,9 @@ describe('PLACSP package downloads', () => {
       execFileSyncImpl: (command, args) => {
         if (command === 'curl') {
           fs.writeFileSync(args[args.indexOf('-o') + 1], '<html>maintenance</html>');
-          return '200';
+          return '200\\ntext/html';
         }
+        if (command === 'sleep') return '';
         throw Object.assign(new Error('invalid archive'), {
           stderr: Buffer.from('End-of-central-directory signature not found'),
         });
