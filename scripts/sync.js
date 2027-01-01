@@ -1722,11 +1722,12 @@ function ensureZipFilesForYear(year, { download = process.argv.includes('--downl
           f.url,
           '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
           '-o', temporaryTarget,
-          '-w', '%{http_code}'
+          '-w', '%{http_code}\\n%{content_type}'
         ], { encoding: 'utf8' }).trim();
-        const httpStatus = Number(responseStatus);
+        const [statusText, contentType = 'desconocido'] = responseStatus.split('\\n');
+        const httpStatus = Number(statusText);
         if (!Number.isInteger(httpStatus) || httpStatus < 100 || httpStatus > 599) {
-          throw new Error(`curl no devolvió un código HTTP válido: "${responseStatus}"`);
+          throw new Error(`curl no devolvió un código HTTP válido: "${statusText}"`);
         }
         if ([404, 410].includes(httpStatus) && Number(year) >= new Date().getUTCFullYear()) {
           console.log(`ℹ️  Paquete de ${year} todavía no publicado: ${f.name} (HTTP ${httpStatus}). Se continuará con el otro paquete.`);
@@ -1739,16 +1740,54 @@ function ensureZipFilesForYear(year, { download = process.argv.includes('--downl
         const size = fsImpl.statSync(temporaryTarget).size;
         if (size === 0) throw new Error('el archivo descargado está vacío');
 
-        // PLACSP can answer with a non-empty error/maintenance document while
-        // curl still exits successfully. Never promote an unverified response
-        // to the cache: test the ZIP central directory and every compressed
-        // entry before replacing an existing package.
-        try {
-          execFileSyncImpl('unzip', ['-tq', temporaryTarget], { stdio: 'pipe' });
-        } catch (validationError) {
-          const details = validationError.stderr?.toString?.('utf8')?.trim().slice(0, 300);
+        // PLACSP can return HTTP 200 with a small HTML/XML maintenance or
+        // proxy-error page. Retry invalid payloads before failing, and never
+        // replace a previously verified cache with an untrusted response.
+        let lastValidationError;
+        let validZip = false;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            execFileSyncImpl('unzip', ['-tq', temporaryTarget], { stdio: 'pipe' });
+            validZip = true;
+            break;
+          } catch (validationError) {
+            lastValidationError = validationError;
+            if (attempt === 3) break;
+            const delaySeconds = attempt * 2;
+            console.warn(`⚠️  ${f.name}: respuesta no válida (intento ${attempt}/3; HTTP ${httpStatus}; ${size} bytes; Content-Type: ${contentType}). Reintentando en ${delaySeconds}s...`);
+            execFileSyncImpl('sleep', [String(delaySeconds)], { stdio: 'ignore' });
+            const retryStatus = execFileSyncImpl('curl', [
+              '-L', '--retry', '3', '--retry-delay', '2', '-sS',
+              f.url,
+              '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+              '-o', temporaryTarget,
+              '-w', '%{http_code}\\n%{content_type}'
+            ], { encoding: 'utf8' }).trim();
+            const [retryStatusText, retryContentType = 'desconocido'] = retryStatus.split('\\n');
+            const retryHttpStatus = Number(retryStatusText);
+            if (!Number.isInteger(retryHttpStatus) || retryHttpStatus < 100 || retryHttpStatus > 599) {
+              throw new Error(`curl no devolvió un código HTTP válido durante el reintento: "${retryStatusText}"`);
+            }
+            if (retryHttpStatus < 200 || retryHttpStatus >= 300) {
+              throw new Error(`PLACSP respondió HTTP ${retryHttpStatus} durante el reintento`);
+            }
+            const retrySize = fsImpl.statSync(temporaryTarget).size;
+            if (retrySize === 0) throw new Error('el archivo descargado está vacío durante el reintento');
+            // Keep the latest response metadata for the final diagnostic.
+            lastValidationError.httpStatus = retryHttpStatus;
+            lastValidationError.contentType = retryContentType;
+            lastValidationError.size = retrySize;
+          }
+        }
+        if (!validZip) {
+          const bodySample = fsImpl.readFileSync(temporaryTarget, 'utf8')
+            .replace(/\\s+/g, ' ').trim().slice(0, 180);
+          const details = lastValidationError?.stderr?.toString?.('utf8')?.trim().slice(0, 180);
+          const finalStatus = lastValidationError?.httpStatus ?? httpStatus;
+          const finalContentType = lastValidationError?.contentType ?? contentType;
+          const finalSize = lastValidationError?.size ?? size;
           throw new Error(
-            `el archivo descargado no es un ZIP válido o está incompleto (${size} bytes)${details ? `: ${details}` : ''}`
+            `respuesta no válida tras 3 intentos: HTTP ${finalStatus}; ${finalSize} bytes; Content-Type: ${finalContentType}${details ? `; unzip: ${details}` : ''}${bodySample ? `; contenido: "${bodySample}"` : ''}`
           );
         }
 
