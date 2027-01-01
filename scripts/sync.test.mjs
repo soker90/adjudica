@@ -299,7 +299,10 @@ describe('PLACSP package download execution safety', () => {
     const calls = [];
     const execFileSyncImpl = (command, args) => {
       calls.push({ command, args });
-      if (command === 'curl') fs.writeFileSync(args[args.indexOf('-o') + 1], 'known-good-package');
+      if (command === 'curl') {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], 'known-good-package');
+        return '200';
+      }
     };
 
     ensureZipFilesForYear('2026', { download: true, execFileSyncImpl, rawDir });
@@ -332,6 +335,7 @@ describe('PLACSP package downloads', () => {
       if (command === 'curl') {
         const outputIndex = args.indexOf('-o');
         fs.writeFileSync(args[outputIndex + 1], 'fresh-cache');
+        return '200';
       }
     };
 
@@ -341,7 +345,8 @@ describe('PLACSP package downloads', () => {
       rawDir,
     });
 
-    expect(calls).toHaveLength(2);
+    expect(calls.filter((call) => call.command === 'curl')).toHaveLength(2);
+    expect(calls.filter((call) => call.command === 'unzip')).toHaveLength(2);
     expect(fs.readFileSync(target, 'utf8')).toBe('fresh-cache');
   });
 
@@ -369,7 +374,7 @@ describe('PLACSP package downloads', () => {
       execFileSyncImpl: (command, args) => {
         if (command === 'curl') {
           fs.writeFileSync(args[args.indexOf('-o') + 1], '<html>maintenance</html>');
-          return;
+          return '200';
         }
         throw Object.assign(new Error('invalid archive'), {
           stderr: Buffer.from('End-of-central-directory signature not found'),
@@ -380,6 +385,45 @@ describe('PLACSP package downloads', () => {
 
     expect(fs.readFileSync(target, 'utf8')).toBe('known-good-cache');
     expect(fs.existsSync(path.join(rawDir, `contratosMenores2026.zip.download-${process.pid}`))).toBe(false);
+    fs.rmSync(rawDir, { recursive: true, force: true });
+  });
+
+  it('skips unpublished current-year packages but downloads the other package', () => {
+    const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
+    const calls = [];
+    const execFileSyncImpl = (command, args) => {
+      calls.push({ command, args });
+      if (command === 'curl') {
+        const output = args[args.indexOf('-o') + 1];
+        if (output.includes('contratosMenores2027.zip')) {
+          fs.writeFileSync(output, '<html>not published</html>');
+          return '404';
+        }
+        fs.writeFileSync(output, 'valid-package');
+        return '200';
+      }
+      return '';
+    };
+
+    expect(() => ensureZipFilesForYear('2027', { download: true, execFileSyncImpl, rawDir })).not.toThrow();
+    expect(fs.existsSync(path.join(rawDir, 'contratosMenores2027.zip'))).toBe(false);
+    expect(fs.readFileSync(path.join(rawDir, 'licitaciones2027.zip'), 'utf8')).toBe('valid-package');
+    expect(calls.filter((call) => call.command === 'curl')).toHaveLength(2);
+    fs.rmSync(rawDir, { recursive: true, force: true });
+  });
+
+  it('treats an unpublished historical-year package as an error', () => {
+    const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
+    expect(() => ensureZipFilesForYear('2026', {
+      download: true,
+      execFileSyncImpl: (command, args) => {
+        if (command === 'curl') {
+          fs.writeFileSync(args[args.indexOf('-o') + 1], '<html>not found</html>');
+          return '404';
+        }
+      },
+      rawDir,
+    })).toThrow(/PLACSP respondió HTTP 404/);
     fs.rmSync(rawDir, { recursive: true, force: true });
   });
 
@@ -397,6 +441,7 @@ describe('PLACSP package downloads', () => {
           throw new Error('curl exited with code 22');
         }
         fs.writeFileSync(args[outputIndex + 1], 'fresh-cache');
+        return '200';
       },
       rawDir,
     })).toThrow(/No se pudo descargar licitaciones2026\.zip/);
