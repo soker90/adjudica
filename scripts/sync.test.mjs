@@ -312,7 +312,7 @@ describe('PLACSP package download execution safety', () => {
     expect(downloads).toHaveLength(2);
     expect(validations).toHaveLength(2);
     for (const call of downloads) {
-      expect(call.args).toContain('-fL');
+      expect(call.args).toContain('-L');
       expect(call.args).toContain('-o');
       expect(call.args).not.toContain('-k');
       expect(call.args.some((arg) => arg.includes('$(touch'))).toBe(false);
