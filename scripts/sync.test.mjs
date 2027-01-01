@@ -440,6 +440,38 @@ describe('PLACSP package downloads', () => {
     fs.rmSync(rawDir, { recursive: true, force: true });
   });
 
+  it('skips an invalid current-year package after retries and downloads the other package', () => {
+    const year = String(new Date().getUTCFullYear());
+    const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
+    const calls = [];
+    const execFileSyncImpl = (command, args) => {
+      calls.push({ command, args });
+      if (command === 'curl') {
+        const output = args[args.indexOf('-o') + 1];
+        const isMinorPackage = output.includes(`contratosMenores${year}.zip`);
+        fs.writeFileSync(output, isMinorPackage ? '<html>maintenance</html>' : 'valid-package');
+        return isMinorPackage ? '200\\ntext/html' : '200\\napplication/zip';
+      }
+      if (command === 'unzip') {
+        const archive = fs.readFileSync(args[1], 'utf8');
+        if (archive.startsWith('<html>')) {
+          throw Object.assign(new Error('invalid archive'), {
+            stderr: Buffer.from('End-of-central-directory signature not found'),
+          });
+        }
+        return '';
+      }
+      if (command === 'sleep') return '';
+      throw new Error(`Unexpected command: ${command}`);
+    };
+
+    expect(() => ensureZipFilesForYear(year, { download: true, execFileSyncImpl, rawDir })).not.toThrow();
+    expect(calls.filter((call) => call.command === 'curl')).toHaveLength(4);
+    expect(fs.existsSync(path.join(rawDir, `contratosMenores${year}.zip`))).toBe(false);
+    expect(fs.readFileSync(path.join(rawDir, `licitaciones${year}.zip`), 'utf8')).toBe('valid-package');
+    fs.rmSync(rawDir, { recursive: true, force: true });
+  });
+
   it('treats an unpublished historical-year package as an error', () => {
     const year = String(new Date().getUTCFullYear() - 1);
     const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
