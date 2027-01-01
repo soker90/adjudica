@@ -1717,16 +1717,43 @@ function ensureZipFilesForYear(year, { download = process.argv.includes('--downl
       const temporaryTarget = `${target}.download-${process.pid}`;
       try {
         if (fsImpl.existsSync(temporaryTarget)) fsImpl.unlinkSync(temporaryTarget);
-        execFileSyncImpl('curl', [
-          '-fL', '--retry', '3', '--retry-delay', '2', '-sS',
+        const responseStatus = execFileSyncImpl('curl', [
+          '-L', '--retry', '3', '--retry-delay', '2', '-sS',
           f.url,
           '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-          '-o', temporaryTarget
-        ], { stdio: 'inherit' });
+          '-o', temporaryTarget,
+          '-w', '%{http_code}'
+        ], { encoding: 'utf8' }).trim();
+        const httpStatus = Number(responseStatus);
+        if (!Number.isInteger(httpStatus) || httpStatus < 100 || httpStatus > 599) {
+          throw new Error(`curl no devolvió un código HTTP válido: "${responseStatus}"`);
+        }
+        if ([404, 410].includes(httpStatus) && Number(year) >= new Date().getUTCFullYear()) {
+          console.log(`ℹ️  Paquete de ${year} todavía no publicado: ${f.name} (HTTP ${httpStatus}). Se continuará con el otro paquete.`);
+          try { if (fsImpl.existsSync(temporaryTarget)) fsImpl.unlinkSync(temporaryTarget); } catch {}
+          continue;
+        }
+        if (httpStatus < 200 || httpStatus >= 300) {
+          throw new Error(`PLACSP respondió HTTP ${httpStatus}`);
+        }
         const size = fsImpl.statSync(temporaryTarget).size;
         if (size === 0) throw new Error('el archivo descargado está vacío');
+
+        // PLACSP can answer with a non-empty error/maintenance document while
+        // curl still exits successfully. Never promote an unverified response
+        // to the cache: test the ZIP central directory and every compressed
+        // entry before replacing an existing package.
+        try {
+          execFileSyncImpl('unzip', ['-tq', temporaryTarget], { stdio: 'pipe' });
+        } catch (validationError) {
+          const details = validationError.stderr?.toString?.('utf8')?.trim().slice(0, 300);
+          throw new Error(
+            `el archivo descargado no es un ZIP válido o está incompleto (${size} bytes)${details ? `: ${details}` : ''}`
+          );
+        }
+
         fsImpl.renameSync(temporaryTarget, target);
-        console.log(`✅ ${f.name} descargado (${Math.round(size / 1024 / 1024)} MB)`);
+        console.log(`✅ ${f.name} descargado (${size.toLocaleString('es-ES')} bytes; ${(size / 1024 / 1024).toFixed(2)} MB)`);
       } catch (err) {
         try { if (fsImpl.existsSync(temporaryTarget)) fsImpl.unlinkSync(temporaryTarget); } catch {}
         throw new Error(`No se pudo descargar ${f.name}: ${err.message}`, { cause: err });
