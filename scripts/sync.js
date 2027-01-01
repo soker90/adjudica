@@ -1717,12 +1717,25 @@ function ensureZipFilesForYear(year, { download = process.argv.includes('--downl
       const temporaryTarget = `${target}.download-${process.pid}`;
       try {
         if (fsImpl.existsSync(temporaryTarget)) fsImpl.unlinkSync(temporaryTarget);
-        execFileSyncImpl('curl', [
+        const responseStatus = execFileSyncImpl('curl', [
           '-fL', '--retry', '3', '--retry-delay', '2', '-sS',
           f.url,
           '-A', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-          '-o', temporaryTarget
-        ], { stdio: 'inherit' });
+          '-o', temporaryTarget,
+          '-w', '%{http_code}'
+        ], { encoding: 'utf8' }).trim();
+        const httpStatus = Number(responseStatus);
+        if (!Number.isInteger(httpStatus) || httpStatus < 100 || httpStatus > 599) {
+          throw new Error(`curl no devolvió un código HTTP válido: "${responseStatus}"`);
+        }
+        if ([404, 410].includes(httpStatus) && Number(year) >= new Date().getUTCFullYear()) {
+          console.log(`ℹ️  Paquete de ${year} todavía no publicado: ${f.name} (HTTP ${httpStatus}). Se continuará con el otro paquete.`);
+          try { if (fsImpl.existsSync(temporaryTarget)) fsImpl.unlinkSync(temporaryTarget); } catch {}
+          continue;
+        }
+        if (httpStatus < 200 || httpStatus >= 300) {
+          throw new Error(`PLACSP respondió HTTP ${httpStatus}`);
+        }
         const size = fsImpl.statSync(temporaryTarget).size;
         if (size === 0) throw new Error('el archivo descargado está vacío');
 
