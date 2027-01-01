@@ -1786,9 +1786,13 @@ function ensureZipFilesForYear(year, { download = process.argv.includes('--downl
           const finalStatus = lastValidationError?.httpStatus ?? httpStatus;
           const finalContentType = lastValidationError?.contentType ?? contentType;
           const finalSize = lastValidationError?.size ?? size;
-          throw new Error(
-            `respuesta no válida tras 3 intentos: HTTP ${finalStatus}; ${finalSize} bytes; Content-Type: ${finalContentType}${details ? `; unzip: ${details}` : ''}${bodySample ? `; contenido: "${bodySample}"` : ''}`
-          );
+          const diagnostic = `respuesta no válida tras 3 intentos: HTTP ${finalStatus}; ${finalSize} bytes; Content-Type: ${finalContentType}${details ? `; unzip: ${details}` : ''}${bodySample ? `; contenido: "${bodySample}"` : ''}`;
+          if (Number(year) >= new Date().getUTCFullYear()) {
+            console.warn(`⚠️  Paquete de ${year} omitido: ${f.name} (${diagnostic}). Se continuará con el otro paquete.`);
+            try { if (fsImpl.existsSync(temporaryTarget)) fsImpl.unlinkSync(temporaryTarget); } catch {}
+            continue;
+          }
+          throw new Error(diagnostic);
         }
 
         fsImpl.renameSync(temporaryTarget, target);
