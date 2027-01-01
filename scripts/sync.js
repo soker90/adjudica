@@ -2076,6 +2076,7 @@ Opciones:
 
   const allMenores = [];
   const allLicitaciones = [];
+  let availableYearCount = 0;
 
   for (const yr of targetYears) {
     console.log(`\n📦 Preparando paquetes de datos para el año ${yr}...`);
@@ -2085,6 +2086,7 @@ Opciones:
     const licitacionesPath = path.join(RAW_DIR, `licitaciones${yr}.zip`);
 
     if (fs.existsSync(menoresPath) && fs.existsSync(licitacionesPath)) {
+      availableYearCount++;
       console.log(`🔍 Escaneando y extrayendo licitaciones de ${yr}...`);
       const [m, l] = await Promise.all([
         streamParseZip(menoresPath, 'menores', targetAuthorities),
@@ -2098,6 +2100,10 @@ Opciones:
     } else {
       console.warn(`⚠️ No se encontraron ambos archivos ZIP para el año ${yr}`);
     }
+  }
+
+  if (availableYearCount === 0) {
+    throw new Error(`No hay ningún ejercicio con los dos paquetes PLACSP disponibles para sincronizar (${targetYears.join(', ')}).`);
   }
 
   const incomingContracts = [...allLicitaciones, ...allMenores];
