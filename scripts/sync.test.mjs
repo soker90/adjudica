@@ -374,17 +374,45 @@ describe('PLACSP package downloads', () => {
       execFileSyncImpl: (command, args) => {
         if (command === 'curl') {
           fs.writeFileSync(args[args.indexOf('-o') + 1], '<html>maintenance</html>');
-          return '200';
+          return '200\ntext/html';
         }
+        if (command === 'sleep') return '';
         throw Object.assign(new Error('invalid archive'), {
           stderr: Buffer.from('End-of-central-directory signature not found'),
         });
       },
       rawDir,
-    })).toThrow(/no es un ZIP válido o está incompleto/);
+    })).toThrow(/respuesta no válida tras 3 intentos/);
 
     expect(fs.readFileSync(target, 'utf8')).toBe('known-good-cache');
     expect(fs.existsSync(path.join(rawDir, `contratosMenores2026.zip.download-${process.pid}`))).toBe(false);
+    fs.rmSync(rawDir, { recursive: true, force: true });
+  });
+
+  it('retries an invalid HTTP 200 response and accepts a later valid ZIP', () => {
+    const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
+    let downloads = 0;
+    const execFileSyncImpl = (command, args) => {
+      if (command === 'curl') {
+        downloads++;
+        const output = args[args.indexOf('-o') + 1];
+        fs.writeFileSync(output, downloads === 1 ? '<html>temporary gateway error</html>' : 'valid-package');
+        return downloads === 1 ? '200\ntext/html' : '200\napplication/zip';
+      }
+      if (command === 'unzip') {
+        const archive = fs.readFileSync(args[1], 'utf8');
+        if (archive.startsWith('<html>')) {
+          throw Object.assign(new Error('invalid archive'), { stderr: Buffer.from('End-of-central-directory signature not found') });
+        }
+        return '';
+      }
+      if (command === 'sleep') return '';
+      throw new Error(`Unexpected command: ${command}`);
+    };
+
+    expect(() => ensureZipFilesForYear('2026', { download: true, execFileSyncImpl, rawDir })).not.toThrow();
+    expect(downloads).toBe(3);
+    expect(fs.readFileSync(path.join(rawDir, 'contratosMenores2026.zip'), 'utf8')).toBe('valid-package');
     fs.rmSync(rawDir, { recursive: true, force: true });
   });
 
@@ -410,6 +438,38 @@ describe('PLACSP package downloads', () => {
     expect(fs.existsSync(path.join(rawDir, `contratosMenores${year}.zip`))).toBe(false);
     expect(fs.readFileSync(path.join(rawDir, `licitaciones${year}.zip`), 'utf8')).toBe('valid-package');
     expect(calls.filter((call) => call.command === 'curl')).toHaveLength(2);
+    fs.rmSync(rawDir, { recursive: true, force: true });
+  });
+
+  it('skips an invalid current-year package after retries and downloads the other package', () => {
+    const year = String(new Date().getUTCFullYear());
+    const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
+    const calls = [];
+    const execFileSyncImpl = (command, args) => {
+      calls.push({ command, args });
+      if (command === 'curl') {
+        const output = args[args.indexOf('-o') + 1];
+        const isMinorPackage = output.includes(`contratosMenores${year}.zip`);
+        fs.writeFileSync(output, isMinorPackage ? '<html>maintenance</html>' : 'valid-package');
+        return isMinorPackage ? '200\ntext/html' : '200\napplication/zip';
+      }
+      if (command === 'unzip') {
+        const archive = fs.readFileSync(args[1], 'utf8');
+        if (archive.startsWith('<html>')) {
+          throw Object.assign(new Error('invalid archive'), {
+            stderr: Buffer.from('End-of-central-directory signature not found'),
+          });
+        }
+        return '';
+      }
+      if (command === 'sleep') return '';
+      throw new Error(`Unexpected command: ${command}`);
+    };
+
+    expect(() => ensureZipFilesForYear(year, { download: true, execFileSyncImpl, rawDir })).not.toThrow();
+    expect(calls.filter((call) => call.command === 'curl')).toHaveLength(4);
+    expect(fs.existsSync(path.join(rawDir, `contratosMenores${year}.zip`))).toBe(false);
+    expect(fs.readFileSync(path.join(rawDir, `licitaciones${year}.zip`), 'utf8')).toBe('valid-package');
     fs.rmSync(rawDir, { recursive: true, force: true });
   });
 
