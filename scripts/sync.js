@@ -1725,8 +1725,22 @@ function ensureZipFilesForYear(year, { download = process.argv.includes('--downl
         ], { stdio: 'inherit' });
         const size = fsImpl.statSync(temporaryTarget).size;
         if (size === 0) throw new Error('el archivo descargado está vacío');
+
+        // PLACSP can answer with a non-empty error/maintenance document while
+        // curl still exits successfully. Never promote an unverified response
+        // to the cache: test the ZIP central directory and every compressed
+        // entry before replacing an existing package.
+        try {
+          execFileSyncImpl('unzip', ['-tq', temporaryTarget], { stdio: 'pipe' });
+        } catch (validationError) {
+          const details = validationError.stderr?.toString?.('utf8')?.trim().slice(0, 300);
+          throw new Error(
+            `el archivo descargado no es un ZIP válido o está incompleto (${size} bytes)${details ? `: ${details}` : ''}`
+          );
+        }
+
         fsImpl.renameSync(temporaryTarget, target);
-        console.log(`✅ ${f.name} descargado (${Math.round(size / 1024 / 1024)} MB)`);
+        console.log(`✅ ${f.name} descargado (${size.toLocaleString('es-ES')} bytes; ${(size / 1024 / 1024).toFixed(2)} MB)`);
       } catch (err) {
         try { if (fsImpl.existsSync(temporaryTarget)) fsImpl.unlinkSync(temporaryTarget); } catch {}
         throw new Error(`No se pudo descargar ${f.name}: ${err.message}`, { cause: err });
