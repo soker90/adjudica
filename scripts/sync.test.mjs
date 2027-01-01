@@ -389,13 +389,14 @@ describe('PLACSP package downloads', () => {
   });
 
   it('skips unpublished current-year packages but downloads the other package', () => {
+    const year = String(new Date().getUTCFullYear());
     const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
     const calls = [];
     const execFileSyncImpl = (command, args) => {
       calls.push({ command, args });
       if (command === 'curl') {
         const output = args[args.indexOf('-o') + 1];
-        if (output.includes('contratosMenores2027.zip')) {
+        if (output.includes(`contratosMenores${year}.zip`)) {
           fs.writeFileSync(output, '<html>not published</html>');
           return '404';
         }
@@ -405,16 +406,17 @@ describe('PLACSP package downloads', () => {
       return '';
     };
 
-    expect(() => ensureZipFilesForYear('2027', { download: true, execFileSyncImpl, rawDir })).not.toThrow();
-    expect(fs.existsSync(path.join(rawDir, 'contratosMenores2027.zip'))).toBe(false);
-    expect(fs.readFileSync(path.join(rawDir, 'licitaciones2027.zip'), 'utf8')).toBe('valid-package');
+    expect(() => ensureZipFilesForYear(year, { download: true, execFileSyncImpl, rawDir })).not.toThrow();
+    expect(fs.existsSync(path.join(rawDir, `contratosMenores${year}.zip`))).toBe(false);
+    expect(fs.readFileSync(path.join(rawDir, `licitaciones${year}.zip`), 'utf8')).toBe('valid-package');
     expect(calls.filter((call) => call.command === 'curl')).toHaveLength(2);
     fs.rmSync(rawDir, { recursive: true, force: true });
   });
 
   it('treats an unpublished historical-year package as an error', () => {
+    const year = String(new Date().getUTCFullYear() - 1);
     const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
-    expect(() => ensureZipFilesForYear('2026', {
+    expect(() => ensureZipFilesForYear(year, {
       download: true,
       execFileSyncImpl: (command, args) => {
         if (command === 'curl') {
