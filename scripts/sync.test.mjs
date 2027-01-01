@@ -381,7 +381,7 @@ describe('PLACSP package downloads', () => {
         });
       },
       rawDir,
-    })).toThrow(/no es un ZIP válido o está incompleto/);
+    })).toThrow(/respuesta no válida tras 3 intentos/);
 
     expect(fs.readFileSync(target, 'utf8')).toBe('known-good-cache');
     expect(fs.existsSync(path.join(rawDir, `contratosMenores2026.zip.download-${process.pid}`))).toBe(false);
@@ -410,7 +410,7 @@ describe('PLACSP package downloads', () => {
     };
 
     expect(() => ensureZipFilesForYear('2026', { download: true, execFileSyncImpl, rawDir })).not.toThrow();
-    expect(downloads).toBe(2);
+    expect(downloads).toBe(3);
     expect(fs.readFileSync(path.join(rawDir, 'contratosMenores2026.zip'), 'utf8')).toBe('valid-package');
     fs.rmSync(rawDir, { recursive: true, force: true });
   });
