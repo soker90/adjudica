@@ -10,7 +10,7 @@
  * los datos y los inyecta aquí; los tests validan la lógica sin base de datos.
  */
 
-import { SITE_CONFIG } from './site-config';
+import { SITE_CONFIG } from './site-config.ts';
 
 export const UMBRAL_OBRAS = 40000;
 export const UMBRAL_NO_OBRAS = 15000;
