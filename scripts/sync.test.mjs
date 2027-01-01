@@ -388,6 +388,33 @@ describe('PLACSP package downloads', () => {
     fs.rmSync(rawDir, { recursive: true, force: true });
   });
 
+  it('retries an invalid HTTP 200 response and accepts a later valid ZIP', () => {
+    const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
+    let downloads = 0;
+    const execFileSyncImpl = (command, args) => {
+      if (command === 'curl') {
+        downloads++;
+        const output = args[args.indexOf('-o') + 1];
+        fs.writeFileSync(output, downloads === 1 ? '<html>temporary gateway error</html>' : 'valid-package');
+        return downloads === 1 ? '200\\ntext/html' : '200\\napplication/zip';
+      }
+      if (command === 'unzip') {
+        const archive = fs.readFileSync(args[1], 'utf8');
+        if (archive.startsWith('<html>')) {
+          throw Object.assign(new Error('invalid archive'), { stderr: Buffer.from('End-of-central-directory signature not found') });
+        }
+        return '';
+      }
+      if (command === 'sleep') return '';
+      throw new Error(`Unexpected command: ${command}`);
+    };
+
+    expect(() => ensureZipFilesForYear('2026', { download: true, execFileSyncImpl, rawDir })).not.toThrow();
+    expect(downloads).toBe(2);
+    expect(fs.readFileSync(path.join(rawDir, 'contratosMenores2026.zip'), 'utf8')).toBe('valid-package');
+    fs.rmSync(rawDir, { recursive: true, force: true });
+  });
+
   it('skips unpublished current-year packages but downloads the other package', () => {
     const year = String(new Date().getUTCFullYear());
     const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
