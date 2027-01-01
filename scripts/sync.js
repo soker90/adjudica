@@ -1724,7 +1724,7 @@ function ensureZipFilesForYear(year, { download = process.argv.includes('--downl
           '-o', temporaryTarget,
           '-w', '%{http_code}\\n%{content_type}'
         ], { encoding: 'utf8' }).trim();
-        const [statusText, contentType = 'desconocido'] = responseStatus.split('\\n');
+        const [statusText, contentType = 'desconocido'] = responseStatus.split('\n');
         const httpStatus = Number(statusText);
         if (!Number.isInteger(httpStatus) || httpStatus < 100 || httpStatus > 599) {
           throw new Error(`curl no devolvió un código HTTP válido: "${statusText}"`);
@@ -1763,7 +1763,7 @@ function ensureZipFilesForYear(year, { download = process.argv.includes('--downl
               '-o', temporaryTarget,
               '-w', '%{http_code}\\n%{content_type}'
             ], { encoding: 'utf8' }).trim();
-            const [retryStatusText, retryContentType = 'desconocido'] = retryStatus.split('\\n');
+            const [retryStatusText, retryContentType = 'desconocido'] = retryStatus.split('\n');
             const retryHttpStatus = Number(retryStatusText);
             if (!Number.isInteger(retryHttpStatus) || retryHttpStatus < 100 || retryHttpStatus > 599) {
               throw new Error(`curl no devolvió un código HTTP válido durante el reintento: "${retryStatusText}"`);
