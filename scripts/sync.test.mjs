@@ -299,21 +299,23 @@ describe('PLACSP package download execution safety', () => {
     const calls = [];
     const execFileSyncImpl = (command, args) => {
       calls.push({ command, args });
-      fs.writeFileSync(args[args.indexOf('-o') + 1], 'known-good-package');
+      if (command === 'curl') fs.writeFileSync(args[args.indexOf('-o') + 1], 'known-good-package');
     };
 
     ensureZipFilesForYear('2026', { download: true, execFileSyncImpl, rawDir });
 
-    expect(calls).toHaveLength(2);
-    for (const call of calls) {
-      expect(call.command).toBe('curl');
+    const downloads = calls.filter((call) => call.command === 'curl');
+    const validations = calls.filter((call) => call.command === 'unzip');
+    expect(downloads).toHaveLength(2);
+    expect(validations).toHaveLength(2);
+    for (const call of downloads) {
       expect(call.args).toContain('-fL');
       expect(call.args).toContain('-o');
       expect(call.args).not.toContain('-k');
       expect(call.args.some((arg) => arg.includes('$(touch'))).toBe(false);
     }
-    expect(calls[0].args).toContain('https://contrataciondelestado.es/sindicacion/sindicacion_1143/contratosMenoresPerfilesContratantes_2026.zip');
-    expect(calls[1].args).toContain('https://contrataciondelestado.es/sindicacion/sindicacion_643/licitacionesPerfilesContratanteCompleto3_2026.zip');
+    expect(downloads[0].args).toContain('https://contrataciondelestado.es/sindicacion/sindicacion_1143/contratosMenoresPerfilesContratantes_2026.zip');
+    expect(downloads[1].args).toContain('https://contrataciondelestado.es/sindicacion/sindicacion_643/licitacionesPerfilesContratanteCompleto3_2026.zip');
     fs.rmSync(rawDir, { recursive: true, force: true });
   });
 });
@@ -327,8 +329,10 @@ describe('PLACSP package downloads', () => {
     const calls = [];
     const execFileSyncImpl = (command, args) => {
       calls.push({ command, args });
-      const outputIndex = args.indexOf('-o');
-      fs.writeFileSync(args[outputIndex + 1], 'fresh-cache');
+      if (command === 'curl') {
+        const outputIndex = args.indexOf('-o');
+        fs.writeFileSync(args[outputIndex + 1], 'fresh-cache');
+      }
     };
 
     ensureZipFilesForYear('2026', {
@@ -355,6 +359,30 @@ describe('PLACSP package downloads', () => {
     fs.rmSync(rawDir, { recursive: true, force: true });
   });
 
+  it('rejects invalid ZIP responses and preserves an existing cache', () => {
+    const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
+    const target = path.join(rawDir, 'contratosMenores2026.zip');
+    fs.writeFileSync(target, 'known-good-cache');
+
+    expect(() => ensureZipFilesForYear('2026', {
+      download: true,
+      execFileSyncImpl: (command, args) => {
+        if (command === 'curl') {
+          fs.writeFileSync(args[args.indexOf('-o') + 1], '<html>maintenance</html>');
+          return;
+        }
+        throw Object.assign(new Error('invalid archive'), {
+          stderr: Buffer.from('End-of-central-directory signature not found'),
+        });
+      },
+      rawDir,
+    })).toThrow(/no es un ZIP válido o está incompleto/);
+
+    expect(fs.readFileSync(target, 'utf8')).toBe('known-good-cache');
+    expect(fs.existsSync(path.join(rawDir, `contratosMenores2026.zip.download-${process.pid}`))).toBe(false);
+    fs.rmSync(rawDir, { recursive: true, force: true });
+  });
+
   it('preserves the existing cache when a refresh fails', () => {
     const rawDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'sync-download-'));
     const target = path.join(rawDir, 'licitaciones2026.zip');
@@ -362,6 +390,7 @@ describe('PLACSP package downloads', () => {
     expect(() => ensureZipFilesForYear('2026', {
       download: true,
       execFileSyncImpl: (command, args) => {
+        if (command !== 'curl') return;
         const outputIndex = args.indexOf('-o');
         if (args[outputIndex + 1].includes('licitaciones2026.zip')) {
           fs.writeFileSync(args[outputIndex + 1], 'partial');
