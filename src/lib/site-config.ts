@@ -1,4 +1,4 @@
-import siteConfig from '../../site.config.json';
+import siteConfig from '../../site.config.json' with { type: 'json' };
 
 type ScopePresentationItemConfig = {
   label?: string;
@@ -36,7 +36,7 @@ type SiteConfig = Omit<typeof siteConfig, 'localityAliases' | 'localSupplierNifs
         | { id?: string; type: 'subcard' | 'miniCard'; title: string; text: string; tone?: 'amber' | 'emerald' | 'orange' | 'blue' | 'red' | 'purple' | 'slate'; badge?: string; columns?: 2 | 3 | 4 | 5; span?: 'full' }
         | { id?: string; type: 'table'; headers: string[]; rows: string[][] }
       >
-    }>
+    }>;
   };
   homeAuditDescription?: string;
   homeAnnualEvolutionDescription?: string;
